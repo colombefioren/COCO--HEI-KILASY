@@ -131,9 +131,9 @@ why is gradereport and csv export targeted if they only build the transcript or 
 
 **Proposal:** `GradeReport` and `CsvExport` do not use any result from `SubmissionController`. The grade out of 20 is not stored. Each of them reads `raw_points` with its own SQL query and computes the grade again, so both must change.
 
-**Decision:** kept.
+**Decision:**
 
-**Why:** I agreed with the assistant's explanation: the grade out of 20 is not stored, so `GradeReport` and `CsvExport` compute it again from `raw_points` and both must change.
+**Why:**
 
 **Check:** the assistant searched the code. Nothing was run and no code was modified.
 
@@ -147,9 +147,9 @@ so there are three places in which the grade is calculated?
 
 **Proposal:** three files but four places: `SubmissionController` computes the grade twice (reading a submission and grading it), `GradeReport` once, `CsvExport` once.
 
-**Decision:** kept.
+**Decision:**
 
-**Why:** I agreed with the assistant's explanation: there are three files but four places, because `SubmissionController` computes the grade twice.
+**Why:**
 
 **Check:** the assistant searched the code. No code was modified.
 
@@ -230,7 +230,157 @@ Qu'a proposé l'assistant IA ? Qu'avez-vous gardé, corrigé ou refusé, et pour
 
 **Check:** the assistant amended and pushed the commit. No code was modified.
 
+## Change: SMS notification (C2)
+
+### Exchange 11 — 10:21
+
+**Request:**
+
+~~~~text
+now up to the second change, same drill : 
+
+Aujourd'hui, quand un enseignant publie une note, l'étudiant reçoit un email. Le client veut qu'il reçoive aussi un SMS au numéro enregistré sur son profil.
+
+Le fournisseur SMS n'est pas encore choisi : vous le simulez. Un message dans les logs suffit, par exemple :
+
+text
+Copier
+[SMS] +261 34 00 000 00 : Votre note pour « Tri à bulles » est disponible : 14,4/20.
+Critères d'acceptation
+L'étudiant reçoit l'email, comme avant, et le SMS simulé.
+Si l'envoi du SMS échoue, la note reste publiée.
+Changer de fournisseur SMS plus tard ne doit pas obliger à modifier le code de la notation.
+Pour tester le deuxième critère, simulez une panne : faites échouer l'envoi du SMS, par exemple en levant une exception, et vérifiez ce que devient la note.
+~~~~
+
+**Proposal:** targeted code: the end of `grade()` in `SubmissionController`, after the email. The grade is already saved at that point (no transaction), but an uncaught SMS error would answer 500. No new file, so:
+
+- A: write the simulated SMS directly in `SubmissionController`, inside a `try/catch`. One file, but changing provider means modifying the grading code: the third criterion is not met.
+- B: declare an interface `SmsSender` and a class `LogSmsSender` in the existing `KilasyApplication.java`; the controller only knows the interface. Recommended.
+- C: declare in `KilasyApplication.java` a bean of the standard type `BiConsumer<String, String>`; no new type, but the code says less about what it does.
+
+Open points: skip students without a phone number, keep the API response unchanged when the SMS fails, add the rule to the README.
+
+**Decision:** B (given in Exchange 16), after first choosing A (Exchange 15).
+
+**Why:** see Exchanges 15 and 16.
+
+**Check:** the assistant read the code. Nothing was run and no code was modified.
+
+### Exchange 12 — 10:24
+
+**Request:**
+
+~~~~text
+before me choosing, can u explain this grade() has no transaction, so grade is saved before email and SMS. Uncaught SMS error would not undo grade, but teacher gets 500 and thinks grading failed. So try/catch is required., in a way that i thoought that the consignes asked tthat the grade was still published even when the sms got an error, why should we do then ? what does the consignes franking asks?
+~~~~
+
+**Proposal:** the requirement asks that the grade stays published when the SMS fails. In this code the grade is saved before the notifications, so it stays saved even without `try/catch`. Without it, the teacher still gets a 500 answer for a grade that is published. `try/catch` makes the grading request succeed. The earlier wording "`try/catch` is required" was too strong for the literal criterion.
+
+**Decision:**
+
+**Why:**
+
+**Check:** explanation from reading the code. Nothing was run and no code was modified.
+
+### Exchange 13 — 10:26
+
+**Request:**
+
+~~~~text
+so its bad that it is saved even tho the sms failed?
+~~~~
+
+**Proposal:** no, saving the grade despite the SMS failure is what the requirement asks. The only problem is answering 500 to the teacher for a grade that is saved.
+
+**Decision:**
+
+**Why:**
+
+**Check:** explanation only. No code was modified.
+
+### Exchange 14 — 10:26
+
+**Request:**
+
+~~~~text
+but why did u talk about a try catch then ?
+~~~~
+
+**Proposal:** `try/catch` does not protect the saved grade, which is already in the database. It protects the rest of the request: without it the SMS error interrupts `grade()`, the reply is never sent and Spring answers 500.
+
+**Decision:**
+
+**Why:**
+
+**Check:** explanation only. No code was modified.
+
+### Exchange 15 — 10:27
+
+**Request:**
+
+~~~~text
+alright i choose option A, why: its already how the function grade is written
+~~~~
+
+**Proposal:** before applying, warn that A does not meet the third acceptance criterion: changing the SMS provider later would mean modifying `SubmissionController`, which is the grading code. Alternatives: A2, a private method `sendSms` in the same class (`grade()` stays untouched when the provider changes, but the same class is modified); or B.
+
+**Decision:** A, then replaced by B after the warning (Exchange 16).
+
+**Why:** "its already how the function grade is written"
+
+**Check:** no code modified.
+
+### Exchange 16 — 10:28
+
+**Request:**
+
+~~~~text
+okay u are right, proceed with B
+~~~~
+
+**Proposal:** apply B. `SmsSender` and `LogSmsSender` are added to the existing `KilasyApplication.java`; `grade()` calls the interface inside a `try/catch`, after the email. I had not answered three open points, so the assistant chose: a student without a phone number gets no SMS and no log line; the API reply does not change when the SMS fails, the error goes to the logs; the README is not changed yet.
+
+**Decision:** B, and the three open points kept as proposed (README added in Exchange 18). The assistant wrote the code.
+
+**Why:** I agreed with the assistant's warning: option A did not meet the third criterion, because changing provider would mean modifying the grading code.
+
+**Check (run by the assistant):** `mvn package` succeeded (the project has no tests). On temporary PostgreSQL and Mailpit containers: two gradings each produced one email and one `[SMS]` line; a student without phone got the email only; with an exception added temporarily in `LogSmsSender`, grading answered 200, the grade was read back (10.0) and the error was logged. The temporary exception was then removed and the project rebuilt.
+
+### Exchange 17 — 10:29
+
+**Request:**
+
+~~~~text
+for the things in which there are no codes but like question , like this : "so its bad that it is saved even tho the sms failed?
+", in the journal just leave decision, and why empty since its explanation only
+~~~~
+
+**Proposal:** leave Decision and Why empty for the exchanges that are only questions and explanations: 5, 6, 12, 13 and 14, and do the same from now on.
+
+**Decision:** kept.
+
+**Why:** those exchanges are explanation only.
+
+**Check:** the assistant edited the journal. No code was modified.
+
+### Exchange 18 — 10:31
+
+**Request:**
+
+~~~~text
+yes add readme, u know the why and deicisoni already fill them, u have to remember that the reason i choose soemthing and not sepecify the why , is because the why is the fact im agreeing to what ur arguments were, and yeah its okay to commti and push now
+~~~~
+
+**Proposal:** add the SMS rule to the README, keep the two other choices, commit `C2` and push. When I choose without giving a reason, the reason is that I agree with the assistant's arguments.
+
+**Decision:** kept: no SMS and no log line without a phone number, same API reply when the SMS fails, SMS rule in the README, commit and push.
+
+**Why:** I agreed with the assistant's arguments: a student without a number is a normal case with nothing to send; keeping the same reply meets the requirement without changing the API, and the failure stays visible in the logs; the README should state the rule like the other business rules.
+
+**Check (run by the assistant):** `mvn package` succeeded. Only `README.md` and this journal changed since the checks of Exchange 16.
+
 ## Summary
 
-- Files modified: `SubmissionController.java`, `GradeReport.java`, `CsvExport.java`, `README.md`.
+- Files modified: `SubmissionController.java`, `GradeReport.java`, `CsvExport.java`, `KilasyApplication.java`, `README.md`.
 - Files created: `JOURNAL-IA.md` only.
