@@ -380,7 +380,202 @@ yes add readme, u know the why and deicisoni already fill them, u have to rememb
 
 **Check (run by the assistant):** `mvn package` succeeded. Only `README.md` and this journal changed since the checks of Exchange 16.
 
+### Exchange 19 — 10:31
+
+**Request:**
+
+~~~~text
+why here tho : SMS shows 15,0/20, not 15/20.
+~~~~
+
+**Proposal:** the grade is a Java `double`, and a `double` is always written with at least one decimal: 15 becomes `15.0`, then the dot is replaced by a comma. The CSV export also writes `15,0`. Removing the `,0` is possible with one more line.
+
+**Decision:**
+
+**Why:**
+
+**Check:** explanation only. No code was modified.
+
+### Exchange 20 — 10:32
+
+**Request:**
+
+~~~~text
+okay give me the french answers to these questions now: 
+
+FC
+Fiorenampitia Colombe RAKOTONJANAHARY
+Étudiant
+Cours
+PROG5
+TD Kilasy : Notification par SMS (C2)
+TD Kilasy : Notification par SMS (C2)
+Deuxième demande du client sur Kilasy. Les règles restent les mêmes : travail individuel, IA autorisée, pas de réécriture.
+
+Avant de commencer, vérifiez que votre commit C1 est bien poussé.
+
+La demande du client
+Aujourd'hui, quand un enseignant publie une note, l'étudiant reçoit un email. Le client veut qu'il reçoive aussi un SMS au numéro enregistré sur son profil.
+
+Le fournisseur SMS n'est pas encore choisi : vous le simulez. Un message dans les logs suffit, par exemple :
+
+text
+Copier
+[SMS] +261 34 00 000 00 : Votre note pour « Tri à bulles » est disponible : 14,4/20.
+Critères d'acceptation
+L'étudiant reçoit l'email, comme avant, et le SMS simulé.
+Si l'envoi du SMS échoue, la note reste publiée.
+Changer de fournisseur SMS plus tard ne doit pas obliger à modifier le code de la notation.
+Pour tester le deuxième critère, simulez une panne : faites échouer l'envoi du SMS, par exemple en levant une exception, et vérifiez ce que devient la note.
+
+Une fois le changement terminé : commit C2, push, puis répondez aux questions ci-dessous.
+
+* Question obligatoire
+Combien de temps avez-vous réellement passé sur ce changement, et l'avez-vous terminé ? *
+Votre réponse
+
+Quels fichiers avez-vous modifiés ? Pour chacun, indiquez pourquoi. *
+Votre réponse
+
+Que devient la note quand l'envoi du SMS échoue ? Expliquez pourquoi. *
+Votre réponse
+
+Si demain le SMS passe par WhatsApp, quels fichiers faudrait-il modifier ? Qu'en concluez-vous ? *
+Votre réponse
+
+Qu'a proposé l'assistant IA ? Qu'avez-vous gardé, corrigé ou refusé, et pourquoi ? *
+~~~~
+
+**Proposal:** short answers in French to the five questions on C2, based on what was done and checked.
+
+**Decision:**
+
+**Why:**
+
+**Check:** no code modified.
+
+## Change: timed exercises (C3)
+
+### Exchange 21 — 10:37
+
+**Request:**
+
+~~~~text
+its okay, now the last and third, C3: 
+
+Certains exercices deviennent minutés : l'enseignant fixe une durée en minutes. Le décompte démarre quand l'étudiant ouvre l'exercice, et il doit soumettre avant la fin de cette durée.
+
+Un nouveau point d'entrée permet à l'étudiant d'ouvrir l'exercice :
+
+text
+Copier
+POST /exercises/{id}/start    démarre le décompte de l'étudiant pour cet exercice
+Si vous modifiez schema.sql, lancez docker compose down puis docker compose up -d : les scripts SQL ne modifient pas une table qui existe déjà.
+
+Critères d'acceptation
+Un exercice peut avoir une durée en minutes, en plus ou à la place de son échéance.
+Une soumission envoyée après la fin de la durée est refusée, avec un message explicite (HTTP 422).
+Les exercices sans durée fonctionnent exactement comme avant.
+Pour un exercice qui a aussi une échéance, la pénalité de retard du changement 1 continue de s'appliquer par rapport à cette échéance.
+Le relevé de notes indique, pour chaque exercice minuté, le temps utilisé par l'étudiant.
+~~~~
+
+**Proposal:** "its okay" answers the question about my full name in Exchange 20: it stays. C3 touches `schema.sql`, `Exercise`, `ExerciseController`, `SubmissionController`, `GradeReport`, `CsvExport` and `README.md`, because the deadline is assumed to exist everywhere. Two propositions for each decision, the first one recommended:
+
+1. Start time: (A) new table `exercise_start` in `schema.sql`; (B) a column in `submission`, with a row created at start.
+2. Missing deadline: (A) a null check in each place; (B) a replacement date with `COALESCE` in the queries.
+3. Second call to `start`: (A) keep the first start time and answer 200; (B) refuse with 409.
+4. Submission without `start`: (A) refuse with 422; (B) accept without time used.
+5. Statement before `start`: (A) hidden for timed exercises and returned by `start`; (B) stays visible.
+6. Time used: (A) whole minutes; (B) seconds.
+
+**Decision:** A for the six points (given in Exchange 22).
+
+**Why:** see Exchange 22.
+
+**Check:** the assistant read the code. Nothing was run and no code was modified.
+
+### Exchange 22 — 10:40
+
+**Request:**
+
+~~~~text
+all A
+~~~~
+
+**Proposal:** apply the six A options. Also applied as announced: an exercise needs a deadline, a duration or both; the duration is a positive whole number; a submission exactly at the limit is accepted; a timed exercise with a deadline keeps the late penalty. Added by the assistant while writing: `start` on an exercise without duration answers 400, the first `start` answers 201, and `durationMinutes` is left out of the JSON of exercises without duration.
+
+**Decision:** A for the six points. The assistant wrote the code.
+
+**Why:** I agreed with the assistant's arguments: (1) a separate table keeps a start before any submission, one per student and exercise; (2) a null check stays honest and keeps the structure; (3) keeping the first start time means the countdown cannot be reset; (4) refusing a submission without start stops the duration from being skipped; (5) hiding the statement stops a student from solving it before starting; (6) minutes are the same unit as the duration.
+
+**Check (run by the assistant):** `mvn package` succeeded (the project has no tests). On temporary PostgreSQL and Mailpit containers: the answers for exercises without duration are identical before and after the change (lists, details, submissions, transcripts, CSV, grading, submitting). Timed exercise: statement hidden before `start`; submission without `start` refused (422); second `start` keeps the same time; submission in time accepted; after the duration refused (422); time used shown in the transcript; no penalty without deadline; with a deadline passed by 3 days (set directly in the test database), 16/20 gives 11.2. The exact limit second was not tested. The wording of one error message was changed after these checks.
+
+### Exchange 23 — 10:43
+
+**Request:**
+
+~~~~text
+yes its ok commit and push
+~~~~
+
+**Proposal:** commit `C3` and push. The assistant had reported one limit before this: there is no login, so a student can call `start` with another student's id, read the statement, and start their own countdown later. Fixing it needs authentication, which is outside this requirement.
+
+**Decision:** kept: commit and push, with this limit not fixed.
+
+**Why:** I agreed with the assistant's arguments: the acceptance criteria are checked, and the limit needs authentication, which the requirement does not ask for.
+
+**Check (run by the assistant):** `mvn package` succeeded after the last code change.
+
+### Exchange 24 — 10:44
+
+**Request:**
+
+~~~~text
+in the bilan at the end, i think its better to specify in which changes we modified those files
+~~~~
+
+**Proposal:** split the final summary by change, using the files of each commit.
+
+**Decision:** kept.
+
+**Why:** the summary should show in which change each file was modified.
+
+**Check:** the assistant took the file lists from `git show` for the three commits. No code was modified.
+
+### Exchange 25 — 10:44
+
+**Request:**
+
+~~~~text
+amend C3
+~~~~
+
+**Proposal:** add the split summary to the `C3` commit and push it again. The other option was a new commit.
+
+**Decision:** amend `C3`.
+
+**Why:** I agreed with the assistant's recommendation: `C3` stays one commit, as I did for `C1`.
+
+**Check:** the assistant amended and pushed the commit. Only this journal changed.
+
 ## Summary
 
-- Files modified: `SubmissionController.java`, `GradeReport.java`, `CsvExport.java`, `KilasyApplication.java`, `README.md`.
-- Files created: `JOURNAL-IA.md` only.
+### C1, late submission penalty (commit `C1`)
+
+- Files modified: `README.md`, `CsvExport.java`, `GradeReport.java`, `SubmissionController.java`.
+- Files created: none.
+
+### C2, SMS notification (commit `C2`)
+
+- Files modified: `README.md`, `KilasyApplication.java`, `SubmissionController.java`.
+- Files created: none.
+
+### C3, timed exercises (commit `C3`)
+
+- Files modified: `README.md`, `CsvExport.java`, `Exercise.java`, `ExerciseController.java`, `GradeReport.java`, `SubmissionController.java`, `schema.sql`.
+- Files created: none.
+
+### All changes
+
+- The only file created is `JOURNAL-IA.md` (in `C1`), updated in every commit.

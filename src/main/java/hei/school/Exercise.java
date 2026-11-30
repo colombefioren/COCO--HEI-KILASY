@@ -2,6 +2,8 @@ package hei.school;
 
 import java.time.LocalDate;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 public class Exercise {
 
     private Long id;
@@ -10,6 +12,9 @@ public class Exercise {
     private String description;
     private double maxPoints;
     private LocalDate deadline;
+    // only present in the JSON of timed exercises
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer durationMinutes;
 
     public Long getId() {
         return id;
@@ -57,5 +62,13 @@ public class Exercise {
 
     public void setDeadline(LocalDate deadline) {
         this.deadline = deadline;
+    }
+
+    public Integer getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(Integer durationMinutes) {
+        this.durationMinutes = durationMinutes;
     }
 }

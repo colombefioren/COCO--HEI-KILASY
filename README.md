@@ -35,6 +35,7 @@ The API responds on http://localhost:8080.
 | GET | `/exercises` | List exercises |
 | GET | `/exercises/{id}` | Exercise details |
 | POST | `/exercises` | Create an exercise (teacher) |
+| POST | `/exercises/{id}/start` | Open a timed exercise and start the countdown (student) |
 | POST | `/exercises/{id}/submissions` | Submit an exercise (student) |
 | GET | `/submissions/{id}` | Submission details |
 | PUT | `/submissions/{id}/grade` | Grade a submission (teacher) |
@@ -84,4 +85,8 @@ curl http://localhost:8080/exports/grades.csv
 - A submission sent after the deadline day is marked as late.
 - A late submission loses 10 % of its grade per started day after the deadline day, 50 % at most. The same penalised grade appears in the submission, the notification email, the transcript and the CSV export. Points are rounded to two decimals and the grade to one decimal.
 - When a submission is graded, the student receives an email and, if a phone number is on their profile, an SMS (simulated in the logs). If the SMS fails, the grade stays published and the error is logged.
+- An exercise has a deadline, a duration in minutes, or both.
+- A timed exercise hides its statement until the student calls `start`. A second call keeps the first start time.
+- A submission to a timed exercise is refused (HTTP 422) if the student has not started it or if the duration is over. The late penalty still applies when there is also a deadline.
+- The transcript shows the time used, in whole minutes, for each timed exercise.
 - Points are entered on the exercise's scale (10, 20, 40…) and converted to a grade out of 20.
