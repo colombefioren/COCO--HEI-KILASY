@@ -1,9 +1,11 @@
 package hei.school;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +101,13 @@ public class SubmissionController {
             double raw = ((BigDecimal) row.get("raw_points")).doubleValue();
             double max = ((BigDecimal) row.get("max_points")).doubleValue();
             result.put("rawPoints", raw);
-            result.put("grade", Math.round(raw / max * 20 * 10) / 10.0);
+            // late penalty: 10 % per started day, 50 % at most
+            long daysLate = Math.max(0, ChronoUnit.DAYS.between(deadline, submittedAt.toLocalDate()));
+            long penaltyPercent = Math.min(daysLate * 10, 50);
+            BigDecimal grade = ((BigDecimal) row.get("raw_points"))
+                    .multiply(BigDecimal.valueOf(20 * (100 - penaltyPercent)))
+                    .divide(((BigDecimal) row.get("max_points")).multiply(BigDecimal.valueOf(100)), 1, RoundingMode.HALF_UP);
+            result.put("grade", grade.doubleValue());
             result.put("feedback", row.get("feedback"));
         }
         return ResponseEntity.ok(result);
@@ -127,15 +135,23 @@ public class SubmissionController {
             return ResponseEntity.badRequest().body(Map.of("error", "Les points doivent être entre 0 et " + max));
         }
 
+        // the database keeps two decimals: use the same value everywhere
+        points = BigDecimal.valueOf(points).setScale(2, RoundingMode.HALF_UP).doubleValue();
+
         jdbcTemplate.update("UPDATE submission SET raw_points = ?, feedback = ?, graded_at = now() WHERE id = ?",
                 points, feedback, id);
-
-        // grade out of 20
-        double grade = Math.round(points / max * 20 * 10) / 10.0;
 
         LocalDate deadline = ((java.sql.Date) row.get("deadline")).toLocalDate();
         LocalDateTime submittedAt = ((Timestamp) row.get("submitted_at")).toLocalDateTime();
         boolean late = submittedAt.toLocalDate().isAfter(deadline);
+
+        // grade out of 20, late penalty: 10 % per started day, 50 % at most
+        long daysLate = Math.max(0, ChronoUnit.DAYS.between(deadline, submittedAt.toLocalDate()));
+        long penaltyPercent = Math.min(daysLate * 10, 50);
+        double grade = BigDecimal.valueOf(points)
+                .multiply(BigDecimal.valueOf(20 * (100 - penaltyPercent)))
+                .divide(((BigDecimal) row.get("max_points")).multiply(BigDecimal.valueOf(100)), 1, RoundingMode.HALF_UP)
+                .doubleValue();
 
         // notify the student by email
         String fullName = (String) row.get("full_name");
